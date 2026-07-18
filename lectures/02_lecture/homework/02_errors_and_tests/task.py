@@ -1,35 +1,13 @@
-"""
-02_errors_and_tests — чиним и тестируем 🛠️
-
-В app.py лежит сломанное FastAPI-приложение. Найдите и исправьте ВСЕ проблемы.
-
-Задача А: Исправить приложение (task.py)
-    Скопируйте app.py сюда и исправьте все ошибки.
-    Внимание: tests будут проверять ВАШУ реализацию, не оригинальный app.py.
-
-    Чего ждут тесты:
-        ✓ POST /items → 201 Created
-        ✓ GET  /items/{id} → 200 или 404
-        ✓ PUT  /items/{id} → 200 или 404
-        ✓ DELETE /items/{id} → 204 или 404
-        ✓ GET  /divide?a=10&b=0 → 400 (не 500!)
-        ✓ GET  /items/{id}/counter → race condition отсутствует
-        ✓ GET  /slow-sync → async def + await asyncio.sleep
-        ✓ DELETE возвращает правильный статус (204)
-
-Задача Б: Написать тесты в test_errors.py
-    Покрыть все эндпоинты.
-"""
-
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
+
 
 app = FastAPI()
 
 ITEMS: dict[int, dict] = {}
 NEXT_ID = 1
-COUNTER = 0
+COUNTER: dict[int, int] = {}
 
 
 class ItemCreate(BaseModel):
@@ -52,43 +30,76 @@ def list_items():
 
 @app.get("/items/{item_id}")
 def get_item(item_id: int):
-    # TODO:
-    raise NotImplementedError
+    for item in ITEMS.values():
+        if item["id"] == item_id:
+            return item
+    raise HTTPException(status_code=404, detail="item not found")
 
 
 @app.post("/items", status_code=201)
 def create_item(item: ItemCreate):
-    # TODO:
-    raise NotImplementedError
+    global NEXT_ID
+    index = NEXT_ID
+    nex_item = {
+        "id": index,
+        "name": item.name
+    }
+    ITEMS[index] = nex_item
+    NEXT_ID += 1
+    COUNTER[index] = 0
+    return {"id": index}
 
 
 @app.get("/items/{item_id}/counter")
 def get_counter(item_id: int):
-    # TODO:
-    global COUNTER
-    COUNTER += 1
-    return {"counter": COUNTER}
+    if item_id not in COUNTER:
+        raise HTTPException(status_code=404, detail="item not found")
+    COUNTER[item_id] += 1
+    return {"counter": COUNTER[item_id]}
 
 
 @app.put("/items/{item_id}")
 def update_item(item_id: int, update: ItemUpdate):
-    # TODO:
-    raise NotImplementedError
+    index = None
+    for i, item in ITEMS.items():
+        if item["id"] == item_id:
+            index = i
+            break
+
+    if index is None:
+        raise HTTPException(status_code=404, detail="item not found")
+
+    else:
+        new_item = {
+            "id": item_id,
+            "name": update.name
+        }
+
+        ITEMS[index] = new_item
+
+        return new_item
 
 
 @app.delete("/items/{item_id}")
 def delete_item(item_id: int):
-    # TODO:
-    raise NotImplementedError
+    for i, item in ITEMS.items():
+        if item["id"] == item_id:
+            ITEMS.pop(i)
+            if i in COUNTER:
+                del COUNTER[i]
+            return Response(status_code=204)
+    raise HTTPException(status_code=404, detail="item not found")
 
 
 @app.get("/divide")
 def divide(a: int, b: int):
-    # TODO:
-    raise NotImplementedError
+    if b == 0:
+        raise HTTPException(status_code=400, detail="Cannot divide by zero")
+    return {"result": a / b}
 
 
 @app.get("/slow-sync")
 async def slow_sync():
-    # TODO:
-    raise NotImplementedError
+    import asyncio
+    await asyncio.sleep(0.5)
+    return {"status": "done"}
